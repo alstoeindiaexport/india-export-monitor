@@ -661,5 +661,44 @@
   },
   "officialDrivers": "Electronic Goods, Petroleum Products, Engineering Goods, Organic & Inorganic Chemicals, Cotton Yarn/Fabs./made-ups, and Handloom Products etc",
   "release": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2310636"
+ },
+ {
+  "month": "September 2026",
+  "key": "2026-09",
+  "source": "https://www.dgciskol.gov.in/Writereaddata/Quick_estimate/QEseptember-1.pdf",
+  "sectors": {
+   "Electronic Goods": {
+    "value": 5307.7,
+    "previous": 3114.12,
+    "growth": 70.44
+   },
+   "Engineering Goods": {
+    "value": 12169.23,
+    "previous": 10064.46,
+    "growth": 20.91
+   },
+   "Petroleum Products": {
+    "value": 6219.15,
+    "previous": 4714.94,
+    "growth": 31.9
+   },
+   "Marine Products": {
+    "value": 849.66,
+    "previous": 781.02,
+    "growth": 8.79
+   },
+   "Drugs & Pharmaceuticals": {
+    "value": 2744.05,
+    "previous": 2621.32,
+    "growth": 4.68
+   },
+   "GRAND TOTAL": {
+    "value": 44400.33,
+    "previous": 36084.64,
+    "growth": 23.04
+   }
+  },
+  "officialDrivers": "",
+  "release": "https://www.commerce.gov.in/#/documents/press-releases/data-related-releases"
  }
 ]
