@@ -179,7 +179,8 @@ def find_pib_release(key):
             continue
         pdf = None
         for href, label in parse(r.text).links:
-            if "quick estimate" in label.lower() and href.lower().split("?")[0].endswith(".pdf"):
+            # The label has been misspelt on PIB ("Qucik Estimates"), so match on "estimate" alone.
+            if "estimate" in label.lower() and href.lower().split("?")[0].endswith(".pdf"):
                 pdf = urljoin(url, href)
                 break
         log(f"PIB release found: PRID {prid}: {title[:110]}")
@@ -264,11 +265,17 @@ def find_dgcis_pdf(key):
     return None
 
 
+def fetch_pdf(url):
+    """The PDF bytes. A failed download or a non-PDF answer raises RuntimeError: a source problem that
+    can clear up by the next run, unlike a PDF that fails a check."""
+    r = http("GET", url)
+    if r.content[:4] != b"%PDF":
+        raise RuntimeError(f"{url} did not return a PDF (HTTP {r.status_code})")
+    return r.content
+
+
 def read_pdf(url, key):
-    raw = http("GET", url).content
-    if raw[:4] != b"%PDF":
-        um.fail(f"{url} did not return a PDF")
-    return um.parse_quick(raw, key)
+    return um.parse_quick(fetch_pdf(url), key)
 
 
 def records_match(a, b):
@@ -276,12 +283,24 @@ def records_match(a, b):
 
 
 def process(key, data):
-    """Add one month. Returns 'added' or 'missing'."""
+    """Add one month. Returns 'added', 'missing' (not published yet) or 'unreachable' (a source did not
+    respond; the next run tries again). A PDF that is found but fails a check still stops the run."""
     info = lookup(key) or {}
-    pdf = info.get("quick_pdf") or find_dgcis_pdf(key)
+    pdf = info.get("quick_pdf")
+    if not pdf:
+        try:
+            pdf = find_dgcis_pdf(key)
+        except RuntimeError as e:
+            log(f"DGCI&S: the Quick Estimates page did not respond ({e})")
+            return "unreachable"
     if not pdf:
         return "missing"
-    sectors = read_pdf(pdf, key)
+    try:
+        raw = fetch_pdf(pdf)
+    except RuntimeError as e:
+        log(f"The quick-estimates PDF did not download ({e})")
+        return "unreachable"
+    sectors = um.parse_quick(raw, key)
     t = sectors["GRAND TOTAL"]
     if info.get("headline_bn") is not None:
         prev_bn = info["headline_prev_bn"]
@@ -400,9 +419,12 @@ def main():
     added = []
     while True:
         key = um.next_key(data[-1]["key"])
-        if process(key, data) != "added":
+        status = process(key, data)
+        if status != "added":
             ry, rm = release_month(key)
-            log(f"NO NEW RELEASE YET for {um.month_label(key)} (expected around 15 {MONTHS[rm - 1]} {ry}).")
+            why = ("a source site did not respond, so the next run will try again" if status == "unreachable"
+                   else f"expected around 15 {MONTHS[rm - 1]} {ry}")
+            log(f"NO NEW RELEASE YET for {um.month_label(key)} ({why}).")
             if not added and dt.date.today() >= dt.date(ry, rm, 25):
                 log("The release is overdue or could not be found. Please check PIB and DGCI&S manually.")
                 sys.exit(1)
