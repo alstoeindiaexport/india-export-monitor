@@ -6,6 +6,9 @@
                                                  and compare; writes nothing
   python tools/auto_update.py --annotate 2026-09 --drivers "<Ministry list>" --release "<release link>"
                                                  add the Ministry's highlights to a stored month
+  python tools/auto_update.py --add-pdf "<quick estimates PDF link>" [--annotate ...]
+                                                 add the next missing month from that official PDF (several
+                                                 links, oldest first, add several months); same checks
 
 Where the figures come from (official sources only, tried in this order):
   1. PIB "All releases" list for the Ministry of Commerce & Industry, filtered to the month after the data month.
@@ -13,9 +16,11 @@ Where the figures come from (official sources only, tried in this order):
      merchandise figure and the link to the DGCI&S quick-estimates PDF.
   2. The Department of Commerce release list on commerce.gov.in: the "Monthly Press Release on India's Foreign
      Trade" PDF (same text as the PIB release) and the "Quick Estimates for selected Major Commodities" PDF.
-  3. The DGCI&S Quick Estimates page (export, USD, commodities PDF), for the figures only.
+  3. The DGCI&S Quick Estimates list (export, USD, commodities PDF), for the figures only. Since its new
+     website (November 2026) the list comes from the site's JSON API: the current table, then the archive.
 PIB and commerce.gov.in refuse requests from GitHub's servers (HTTP 403), so on GitHub the figures come from
-DGCI&S and the Ministry's highlights can be added afterwards with --annotate (or the workflow form).
+DGCI&S and the Ministry's highlights can be added afterwards with --annotate (or the workflow form). When
+DGCI&S is late, a month can be added from the PIB release's "Quick estimates" PDF link with --add-pdf.
 Every number is checked by tools/update_month.py before anything is written.
 
 Exit codes: 0 = done or nothing new yet; 1 = something needs a human (validation failed, or the release
@@ -36,7 +41,8 @@ PIB_RELEASE = "https://www.pib.gov.in/PressReleasePage.aspx?PRID={}"
 COMMERCE = "https://www.commerce.gov.in/"
 COMMERCE_API = COMMERCE + "ministryofcommerce/api/v1/press-release-pib"
 COMMERCE_LIST = COMMERCE + "#/documents/press-releases/data-related-releases"  # link when no release was read
-DGCIS_LIST = "https://www.dgciskol.gov.in/Quick_Estimate.aspx"
+DGCIS = "https://www.dgciskol.gov.in/"
+DGCIS_API = DGCIS + "api/v1/functional-cards/trade-data/quick-estimate"  # the site's Quick Estimates list
 COMMERCE_MINISTRY = "16"  # "Ministry of Commerce & Industry" in the PIB ministry filter
 MONTHS = [m.title() for m in um.MONTHS]
 S = requests.Session()
@@ -248,20 +254,37 @@ def lookup(key):
     return partial
 
 
+def dgcis_rows():
+    """Rows of the DGCI&S Quick Estimates list: the current table, then every page of the archive (the
+    archive is not in date order). Each row: {"description": ..., "document": {"url": ...}}."""
+    for page in range(41):
+        url = DGCIS_API + ("?lang=en" if page == 0 else f"?lang=en&table=main&status=archived&page={page}")
+        r = http("GET", url)
+        try:
+            table = (r.json().get("tables") or [{}])[0]
+            rows, more = table.get("rows") or [], (table.get("pagination") or {}).get("hasNextPage")
+        except (ValueError, AttributeError, IndexError, TypeError):
+            log(f"DGCI&S: the Quick Estimates list did not load ({describe(r)})")
+            return
+        yield from (row for row in rows if isinstance(row, dict))
+        if page and (not rows or not more):
+            return
+
+
 def find_dgcis_pdf(key):
     y, m = map(int, key.split("-"))
     month = MONTHS[m - 1]
-    page = http("GET", DGCIS_LIST)
-    pat = re.compile(rf"major commodities for export\s*\(\s*usd\s*\)\s*{month}\s*-?\s*({y}|{str(y)[2:]})\b", re.I)
-    # The description and the PDF icon sit in different cells of the same table row.
-    for row in re.findall(r"(?is)<tr\b.*?</tr>", page.text):
-        label = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row))
-        if not pat.search(label):
-            continue
-        for href in re.findall(r'(?i)href\s*=\s*["\']([^"\']+\.pdf)["\']', row):
-            url = urljoin(DGCIS_LIST, href.strip()).replace(" ", "%20")
-            log(f"DGCI&S PDF found: {label.strip()[:100]}")
-            return url
+    # "... Major Commodities for Export (USD ) Oct'26 (Exports include Re-Export)"; older lists said
+    # "October -26" or "October 2026". The INR, import and country files do not match.
+    pat = re.compile(rf"major commodities for export\s*\(\s*usd\s*\)\s*{month[:3]}[a-z]*\.?\W{{0,3}}({y}|{str(y)[2:]})\b",
+                     re.I)
+    for row in dgcis_rows():
+        label = re.sub(r"\s+", " ", str(row.get("description") or "")).strip()
+        doc = row.get("document")
+        href = str(doc.get("url") or "").strip().split("?")[0] if isinstance(doc, dict) else ""
+        if pat.search(label) and href.lower().endswith(".pdf"):
+            log(f"DGCI&S PDF found: {label[:100]}")
+            return urljoin(DGCIS, href).replace(" ", "%20")
     return None
 
 
@@ -282,11 +305,12 @@ def records_match(a, b):
     return all(abs(a[n][k] - b[n][k]) < 0.0051 for n in um.ROWS for k in ("value", "previous", "growth"))
 
 
-def process(key, data):
+def process(key, data, pdf=None):
     """Add one month. Returns 'added', 'missing' (not published yet) or 'unreachable' (a source did not
-    respond; the next run tries again). A PDF that is found but fails a check still stops the run."""
-    info = lookup(key) or {}
-    pdf = info.get("quick_pdf")
+    respond; the next run tries again). A PDF that is found but fails a check still stops the run.
+    With pdf (a link given by hand), only that PDF is read."""
+    info = {} if pdf else (lookup(key) or {})
+    pdf = pdf or info.get("quick_pdf")
     if not pdf:
         try:
             pdf = find_dgcis_pdf(key)
@@ -397,12 +421,14 @@ def main():
     ap.add_argument("--annotate", help="YYYY-MM of a stored month to add the Ministry's highlights to")
     ap.add_argument("--drivers", help="with --annotate: the Ministry's 'major drivers' list for that month")
     ap.add_argument("--release", help="with --annotate: link to that month's release on pib.gov.in or commerce.gov.in")
+    ap.add_argument("--add-pdf", help="quick-estimates PDF link(s) for the next missing month(s), oldest first")
     a = ap.parse_args()
     env = os.environ.get
     verify_arg = (a.verify or env("VERIFY_MONTH", "")).strip()
     note_month = (a.annotate or env("ANNOTATE_MONTH", "")).strip()
     note_drivers = (a.drivers or env("ANNOTATE_DRIVERS", "")).strip()
     note_release = (a.release or env("ANNOTATE_RELEASE", "")).strip()
+    links = [u for u in re.split(r"[\s,]+", (a.add_pdf or env("ADD_PDF", "")).strip()) if u]
     data = json.loads(um.DATA_JSON.read_text(encoding="utf-8"))
     um.check_series(data)
     keys = [d["key"] for d in data]
@@ -411,27 +437,41 @@ def main():
             um.fail(f"--verify needs a month that is already in data.json, or 'all', got {verify_arg!r}")
         verify(keys if verify_arg.lower() == "all" else [verify_arg], data)
         return
-    if note_month or note_drivers or note_release:
-        if not note_month or not (note_drivers or note_release):
-            um.fail("to add highlights, give the month plus the drivers list and/or the release link")
-        save(data, f"Add Ministry highlights for {annotate(note_month, note_drivers, note_release, data)}")
-        return
+    noting = bool(note_month or note_drivers or note_release)
+    if noting and (not note_month or not (note_drivers or note_release)):
+        um.fail("to add highlights, give the month plus the drivers list and/or the release link")
     added = []
-    while True:
-        key = um.next_key(data[-1]["key"])
-        status = process(key, data)
-        if status != "added":
-            ry, rm = release_month(key)
-            why = ("a source site did not respond, so the next run will try again" if status == "unreachable"
-                   else f"expected around 15 {MONTHS[rm - 1]} {ry}")
-            log(f"NO NEW RELEASE YET for {um.month_label(key)} ({why}).")
-            if not added and dt.date.today() >= dt.date(ry, rm, 25):
-                log("The release is overdue or could not be found. Please check PIB and DGCI&S manually.")
-                sys.exit(1)
-            break
-        added.append(um.month_label(key))
-    if added:
-        save(data, "Add " + ", ".join(added) + " quick estimates")
+    if links:
+        for url in links:
+            if not um.official(url) or not url.lower().split("?")[0].endswith(".pdf"):
+                um.fail(f"a PDF link must be an https link to a .pdf file on {', '.join(um.OFFICIAL_HOSTS)}: {url!r}")
+        for url in links:
+            key = um.next_key(data[-1]["key"])
+            log(f"Adding {um.month_label(key)} (the next missing month) from {url}")
+            if process(key, data, pdf=url) != "added":
+                um.fail(f"{url} did not download, so {um.month_label(key)} was not added; try again later")
+            added.append(um.month_label(key))
+    elif not noting:
+        while True:
+            key = um.next_key(data[-1]["key"])
+            status = process(key, data)
+            if status != "added":
+                ry, rm = release_month(key)
+                why = ("a source site did not respond, so the next run will try again" if status == "unreachable"
+                       else f"expected around 15 {MONTHS[rm - 1]} {ry}")
+                log(f"NO NEW RELEASE YET for {um.month_label(key)} ({why}).")
+                if not added and dt.date.today() >= dt.date(ry, rm, 25):
+                    log("The release is overdue or could not be found from here. To add it now: Actions > Monthly "
+                        "export data update > Run workflow, and paste the 'Quick estimates' PDF link from the "
+                        "month's PIB release into the pdf box.")
+                    sys.exit(1)
+                break
+            added.append(um.month_label(key))
+    msgs = ["Add " + ", ".join(added) + " quick estimates"] if added else []
+    if noting:
+        msgs.append(f"Add Ministry highlights for {annotate(note_month, note_drivers, note_release, data)}")
+    if msgs:
+        save(data, "; ".join(msgs))
 
 
 if __name__ == "__main__":
