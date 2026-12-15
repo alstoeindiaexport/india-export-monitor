@@ -134,8 +134,26 @@ def parse_figures(path, key):
     return finish_rows(out)
 
 
-def page_head(t):
-    return re.sub(r"[\s\-]+", " ", t[:600]).upper().replace(" :", ":").replace(": ", ":")
+def page_head(t, n=600):
+    return re.sub(r"[\s\-]+", " ", t[:n]).upper().replace(" :", ":").replace(": ", ":")
+
+
+# Column heads such as OCT'25 or APR'26 (after page_head has turned "APR'26-OCT'26" into "APR'26 OCT'26").
+COLUMN_TAG = re.compile(r"\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) ?['`\u00b4\u02bc\u2018\u2019\u2032] ?(\d{2})\b")
+
+
+def is_quick_table(t, mname, year):
+    """True if the page starts the export table (US$ million) of the quick estimates for that month."""
+    h = page_head(t)
+    if "MAJOR COMMODITIES" not in h or "TRADE:EXPORT" not in h or "MILLION USD" not in h:
+        return False
+    if re.search(r"MAJOR COMMODITIES FOR [A-Z]+ ?\d{4}", h):
+        return f"MAJOR COMMODITIES FOR {mname} {year}" in h
+    # DGCI&S files since October 2026 have no month in the title ("QUICK ESTIMATES FOR SELECTED MAJOR
+    # COMMODITIES:"); the month is only in the column heads: OCT'25, APR'25-OCT'25, OCT'26, APR'26-OCT'26.
+    tags = set(COLUMN_TAG.findall(page_head(t, 1200)))
+    mon, yy = mname[:3], int(year) % 100
+    return {(mon, f"{yy:02d}"), (mon, f"{(yy - 1) % 100:02d}")} <= tags and all(m in (mon, "APR") for m, _ in tags)
 
 
 def parse_quick(raw, key):
@@ -143,16 +161,18 @@ def parse_quick(raw, key):
     mname = MONTHS[int(mon) - 1]
     pages = pdf_pages(raw)
 
-    def our_table(h):
-        return f"MAJOR COMMODITIES FOR {mname} {year}" in h and "TRADE:EXPORT" in h and "MILLION USD" in h
-    start = next((i for i, t in enumerate(pages) if our_table(page_head(t))), None)
+    def our_table(t):
+        return is_quick_table(t, mname, year)
+    start = next((i for i, t in enumerate(pages) if our_table(t)), None)
     if start is None:
-        fail(f"no 'QUICK ESTIMATES ... FOR {mname} {year} / TRADE: EXPORT / Million USD' table found in the PDF")
+        first = re.sub(r"\s+", " ", pages[0] if pages else "").strip()[:160]
+        fail(f"no 'QUICK ESTIMATES ... FOR {mname} {year} / TRADE: EXPORT / Million USD' table found in the PDF "
+             f"(its first page begins: {first!r})")
     # The table can run onto the next pages. It ends at its notes, or where a different table starts.
     page = pages[start]
     for t in pages[start + 1:]:
         h = page_head(t)
-        if "Note 1:" in page or (("QUICK ESTIMATES" in h or "TRADE:" in h) and not our_table(h)):
+        if "Note 1:" in page or (("QUICK ESTIMATES" in h or "TRADE:" in h) and not our_table(t)):
             break
         page += "\n" + t
     page = page.split("Note 1:")[0]
