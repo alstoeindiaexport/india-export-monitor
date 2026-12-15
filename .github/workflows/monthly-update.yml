@@ -12,6 +12,10 @@ on:
         description: "Re-check stored figures against their official PDFs: a month (YYYY-MM) or all. Changes nothing."
         required: false
         default: ""
+      pdf:
+        description: "Add the next missing month: paste the 'Quick estimates' PDF link from the PIB release (several links, oldest first, separated by spaces)"
+        required: false
+        default: ""
       month:
         description: "Add Ministry highlights: the month (YYYY-MM)"
         required: false
@@ -52,6 +56,7 @@ jobs:
       - name: Update the data
         env:
           VERIFY_MONTH: ${{ github.event.inputs.verify }}
+          ADD_PDF: ${{ github.event.inputs.pdf }}
           ANNOTATE_MONTH: ${{ github.event.inputs.month }}
           ANNOTATE_DRIVERS: ${{ github.event.inputs.drivers }}
           ANNOTATE_RELEASE: ${{ github.event.inputs.release }}
