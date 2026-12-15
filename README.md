@@ -50,7 +50,9 @@ Coverage starts in April 2025. One month is added after each official release.
 Only official sources are used:
 
 1. The DGCI&S / Department of Commerce PDF titled **"Quick Estimates for Selected Major Commodities for <Month> <Year>"**,
-   table "TRADE: EXPORT (Values in Million USD)", published on PIB, commerce.gov.in and dgciskol.gov.in.
+   table "TRADE: EXPORT (Values in Million USD)", published on PIB, commerce.gov.in and dgciskol.gov.in. Since
+   October 2026 the DGCI&S copy is titled "Quick Estimates for Selected Major Commodities:" and names the month only
+   in its column heads (for example OCT'25 and OCT'26); the updater reads both layouts.
 2. The Ministry of Commerce & Industry monthly trade press release on pib.gov.in (also posted as a PDF on
    commerce.gov.in).
 
@@ -70,7 +72,8 @@ Only official sources are used:
 
 The GitHub Actions workflow `.github/workflows/monthly-update.yml` runs every day from the 14th to the 28th at
 10:00 IST. It looks for the new month's release in this order: the Ministry's release list on PIB, the
-Department of Commerce release list, then the DGCI&S Quick Estimates page. It reads the quick-estimates PDF,
+Department of Commerce release list, then the DGCI&S Quick Estimates list (on the DGCI&S website launched in
+November 2026: the current table, then every page of its archive). It reads the quick-estimates PDF,
 runs every check in `tools/update_month.py`, and commits `data.json` only if everything passes. Once the month
 is in, the remaining runs that month do nothing.
 
@@ -81,7 +84,8 @@ Department of Commerce release list. The dashboard then shows "See the monthly r
 commentary" for that month. The highlights can be added afterwards (see below).
 
 If a check fails, or the release still cannot be found on the 25th, the run fails and GitHub emails the
-repository owner. Nothing is written in either case, so the website keeps showing the last good data.
+repository owner. Nothing is written in either case, so the website keeps showing the last good data. DGCI&S
+sometimes posts its file late or not at all; then add the month from the PIB release's PDF link (see below).
 
 GitHub pauses scheduled workflows in a public repository after 60 days without any commit. The monthly data
 commits keep it active; if it is ever paused, open **Actions > Monthly export data update** and click
@@ -92,6 +96,10 @@ commits keep it active; if it is ever paused, open **Actions > Monthly export da
 **Actions > Monthly export data update > Run workflow**, then:
 
 - **Look for new months now:** leave every box empty.
+- **Add a month from its PDF:** open the month's trade release on PIB (published around the 15th), copy the
+  link labelled "Quick estimates", and paste it into the `pdf` box. It adds the next missing month after the
+  same checks; for several missing months, paste their links oldest first, separated by spaces. You can fill
+  in the highlights boxes below in the same run for that month.
 - **Add the Ministry's highlights to a month:** open that month's release on PIB, copy the list that follows
   "Major drivers of merchandise exports growth in <month> include", and enter the month (for example
   `2026-09`), the list, and the PIB link. The list is cleaned (dashes removed) and the link must be on
@@ -107,6 +115,7 @@ python tools/update_month.py --check
 python tools/auto_update.py                       # add newly published months
 python tools/auto_update.py --verify all          # re-check every month
 python tools/auto_update.py --annotate 2026-09 --drivers "Electronic Goods, Rice and ..." --release "<PIB link>"
+python tools/auto_update.py --add-pdf "<quick estimates PDF link>"   # add the next missing month from that PDF
 python tools/update_month.py --month 2026-09 --quick-pdf "<PDF URL>" --release "<release URL>" --dry-run
 ```
 
