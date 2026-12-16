@@ -700,5 +700,83 @@
   },
   "officialDrivers": "",
   "release": "https://www.commerce.gov.in/#/documents/press-releases/data-related-releases"
+ },
+ {
+  "month": "October 2026",
+  "key": "2026-10",
+  "source": "https://www.dgciskol.gov.in/s3fs-public/quick-estimate/QE-1-Oct2026.pdf",
+  "sectors": {
+   "Electronic Goods": {
+    "value": 6641.71,
+    "previous": 4082.27,
+    "growth": 62.7
+   },
+   "Engineering Goods": {
+    "value": 12738.75,
+    "previous": 9366.3,
+    "growth": 36.01
+   },
+   "Petroleum Products": {
+    "value": 8891.24,
+    "previous": 3701.43,
+    "growth": 140.21
+   },
+   "Marine Products": {
+    "value": 1022.77,
+    "previous": 899.07,
+    "growth": 13.76
+   },
+   "Drugs & Pharmaceuticals": {
+    "value": 2751.73,
+    "previous": 2489.14,
+    "growth": 10.55
+   },
+   "GRAND TOTAL": {
+    "value": 49473.74,
+    "previous": 34105.36,
+    "growth": 45.06
+   }
+  },
+  "officialDrivers": "",
+  "release": "https://www.commerce.gov.in/#/documents/press-releases/data-related-releases"
+ },
+ {
+  "month": "November 2026",
+  "key": "2026-11",
+  "source": "https://www.dgciskol.gov.in/s3fs-public/quick-estimate/qe%20nov-1.pdf",
+  "sectors": {
+   "Electronic Goods": {
+    "value": 6984.84,
+    "previous": 4809.55,
+    "growth": 45.23
+   },
+   "Engineering Goods": {
+    "value": 10509.12,
+    "previous": 10982.01,
+    "growth": -4.31
+   },
+   "Petroleum Products": {
+    "value": 5870.26,
+    "previous": 3680.03,
+    "growth": 59.52
+   },
+   "Marine Products": {
+    "value": 957.91,
+    "previous": 877.68,
+    "growth": 9.14
+   },
+   "Drugs & Pharmaceuticals": {
+    "value": 2590.29,
+    "previous": 2606.74,
+    "growth": -0.63
+   },
+   "GRAND TOTAL": {
+    "value": 42084.34,
+    "previous": 37845.09,
+    "growth": 11.2
+   }
+  },
+  "officialDrivers": "",
+  "release": "https://www.commerce.gov.in/#/documents/press-releases/data-related-releases"
  }
 ]
